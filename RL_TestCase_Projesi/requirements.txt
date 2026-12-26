@@ -1,0 +1,8 @@
+streamlit>=1.40
+radon>=6.0
+coverage>=7.6
+pytest>=8.0
+pandas>=2.0
+openpyxl>=3.1
+matplotlib>=3.8
+networkx>=3.2
