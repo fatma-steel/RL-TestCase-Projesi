@@ -34,7 +34,7 @@ def yerel_veri(ad):
 
 
 def ozet_anahtar(*parcalar):
-    return hashlib.md5("|".join(str(p) for p in parcalar).encode("utf-8")).hexdigest()
+    return hashlib.sha256("|".join(str(p) for p in parcalar).encode("utf-8")).hexdigest()
 
 
 def fonksiyon_adlari(kaynak):
