@@ -369,35 +369,37 @@ def oturum(kaynak, fonksiyonlar=None, adim=100, tohum=0, q_tablo=None, egitim=Tr
     return cikti
 
 
+SONUC_ISARETI = "@@RLTEST_SONUC@@"
+
+
+def _hata_sonucu(ayarlar, mesaj, **ek):
+    sonuc = {"derlendi": True, "ice_aktarildi": False, "hata": mesaj, "fonksiyonlar": [],
+             "q_tablo": ayarlar.get("q_tablo") or {}, "test_dosyasi": ""}
+    sonuc.update(ek)
+    return sonuc
+
+
 def oturum_baslat(kaynak, zaman_asimi=120, **ayarlar):
-    with tempfile.TemporaryDirectory(prefix="rlgiris_") as klasor:
-        giris_yolu = os.path.join(klasor, "giris.json")
-        cikis_yolu = os.path.join(klasor, "cikis.json")
-        with open(giris_yolu, "w", encoding="utf-8") as dosya:
-            json.dump({"kaynak": kaynak, "ayarlar": ayarlar, "cikis": cikis_yolu}, dosya)
-        ortam = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
-        try:
-            islem = subprocess.run([sys.executable, "-m", "motor.calistirici", giris_yolu], cwd=PROJE_KOKU,
-                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                   timeout=zaman_asimi, env=ortam)
-        except subprocess.TimeoutExpired:
-            return {"derlendi": True, "ice_aktarildi": True, "hata": "Zaman asimi: analiz cok uzun surdu.",
-                    "fonksiyonlar": [], "q_tablo": ayarlar.get("q_tablo") or {}, "test_dosyasi": "",
-                    "zaman_asimi": True}
-        if not os.path.exists(cikis_yolu):
-            return {"derlendi": True, "ice_aktarildi": False,
-                    "hata": "Analiz sureci beklenmedik sekilde kapandi: " + (islem.stderr or "")[-500:],
-                    "fonksiyonlar": [], "q_tablo": ayarlar.get("q_tablo") or {}, "test_dosyasi": ""}
-        with open(cikis_yolu, encoding="utf-8") as dosya:
-            return json.load(dosya)
+    giris = json.dumps({"kaynak": kaynak, "ayarlar": ayarlar})
+    ortam = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    try:
+        islem = subprocess.run([sys.executable, "-m", "motor.calistirici"], cwd=PROJE_KOKU, input=giris,
+                               capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=zaman_asimi, env=ortam)
+    except subprocess.TimeoutExpired:
+        return _hata_sonucu(ayarlar, "Zaman asimi: analiz cok uzun surdu.", ice_aktarildi=True, zaman_asimi=True)
+    for satir in reversed((islem.stdout or "").splitlines()):
+        if satir.startswith(SONUC_ISARETI):
+            return json.loads(satir[len(SONUC_ISARETI):])
+    return _hata_sonucu(ayarlar, "Analiz sureci beklenmedik sekilde kapandi: " + (islem.stderr or "")[-500:])
 
 
 def _ana():
-    with open(sys.argv[1], encoding="utf-8") as dosya:
-        giris = json.load(dosya)
+    gercek_cikti = sys.stdout
+    giris = json.loads(sys.stdin.read())
     sonuc = oturum(giris["kaynak"], **giris["ayarlar"])
-    with open(giris["cikis"], "w", encoding="utf-8") as dosya:
-        json.dump(sonuc, dosya, ensure_ascii=False)
+    gercek_cikti.write("\n" + SONUC_ISARETI + json.dumps(sonuc, ensure_ascii=False) + "\n")
+    gercek_cikti.flush()
 
 
 if __name__ == "__main__":
